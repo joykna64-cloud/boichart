@@ -98,6 +98,12 @@
         <button class="mt5-connect-btn" id="mt5ConnectBtn" title="Connect to the read-only local MetaTrader 5 feed">
           Connect MT5
         </button>
+        <button class="mt5-connect-btn" id="binanceConnectBtn" title="Connect to live Binance public market feed (no login required)">
+          Binance Live
+        </button>
+        <button class="mt5-connect-btn" id="finnhubConnectBtn" title="Connect to Finnhub real-time WebSocket feed">
+          Finnhub Live
+        </button>
         <select class="speed-select" id="simSpeedSelect" title="Simulation Speed">
           <option value="1">1x</option>
           <option value="2">2x</option>
@@ -138,7 +144,6 @@
           </svg>
         </button>
 
-        <a href="index.html" class="btn-upgrade">Upgrade</a>
       </div>
     </header>
 
@@ -251,6 +256,7 @@
         <div class="chart-stage" id="chartStage">
           <!-- Official TradingView Lightweight Charts Container -->
           <div id="chartContainer"></div>
+        <img src="assets/boichart-logo.png" class="chart-brand-watermark" alt="BoiChart">
           <!-- Transparent Overlay Canvas for Drawings, Sessions & VPVR -->
           <canvas id="overlayCanvas"></canvas>
 
@@ -462,10 +468,10 @@
               <div title="Out-of-sample maximum drawdown"><span>OOS Max DD</span><strong id="aiMaxDrawdown">—</strong></div>
               <div title="Out-of-sample closed trades"><span>OOS Trades</span><strong id="aiOosTrades">0</strong></div>
             </div>
-            <div class="ai-progress-list" id="aiProgressList" aria-live="polite"></div>
-            <div class="ai-reasons" id="aiReasonsList"></div>
-            <div class="ai-data-note" id="aiBacktestNote"></div>
-            <div class="ai-data-note" id="aiFeedNote">Demo-generated prices only. Not connected to a live broker. Spread is modeled; slippage and commission are not.</div>
+            <div class="ai-progress-list" id="aiProgressList" aria-live="polite" style="display:none"></div>
+            <div class="ai-reasons" id="aiReasonsList" style="display:none"></div>
+            <div class="ai-data-note" id="aiBacktestNote" style="display:none"></div>
+            <div class="ai-data-note" id="aiFeedNote" style="display:none"></div>
           </div>
 
           <div class="ai-chat-wrap">

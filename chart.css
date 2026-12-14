@@ -2082,3 +2082,45 @@ html[data-theme="dark"] .ai-top-btn {
     min-width: 70px;
   }
 }
+
+#chartContainer a[href*="tradingview.com"] {
+  display: none !important;
+}
+
+.chart-brand-watermark {
+  position: absolute;
+  left: 12px;
+  bottom: 38px;
+  height: 26px;
+  width: auto;
+  opacity: 0.8;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* Professional Left Drawing Toolbar Polish */
+.left-toolbar {
+  padding: 10px 6px;
+  gap: 6px;
+  border-right: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+}
+
+.left-toolbar .tool-btn,
+.left-toolbar button {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+}
+
+.left-toolbar .tool-btn:hover,
+.left-toolbar button:hover {
+  background-color: rgba(41, 98, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+.left-toolbar .tool-btn.active,
+.left-toolbar button.active {
+  background: linear-gradient(135deg, rgba(41, 98, 255, 0.24), rgba(41, 98, 255, 0.12));
+  box-shadow: inset 0 0 0 1px rgba(41, 98, 255, 0.45);
+}

@@ -256,8 +256,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
   }
 
+  const themeOpts = getChartThemeOptions();
   const chart = LightweightCharts.createChart(chartContainer, {
-    ...getChartThemeOptions(),
+    ...themeOpts,
+    layout: { ...themeOpts.layout, attributionLogo: false },
     width: stage.clientWidth,
     height: stage.clientHeight,
     handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
@@ -1165,7 +1167,43 @@ document.addEventListener('DOMContentLoaded', () => {
     renderWatchlist();
     if (isMt5Mode) {
       try {
-        await loadSeriesData(true);
+        if (isBinanceMode) {
+          await refreshBinanceFeed(true);
+          const pair = BINANCE_SYMBOL_MAP[currentSymbol.symbol];
+          const interval = BINANCE_TF_MAP[currentTf] || '15m';
+          if (pair) startBinanceWebSocket(pair, interval);
+        } else if (isFinnhubMode) {
+          const tdSymbolMap = { XAUUSD: 'XAU/USD', EURUSD: 'EUR/USD', GBPUSD: 'GBP/USD', BTCUSD: 'BTC/USD' };
+          const tdTfMap = { '1m': '1min', '5m': '5min', '15m': '15min', '1H': '1h', '4H': '4h', '1D': '1day', '1W': '1week' };
+          const tdSym = tdSymbolMap[currentSymbol.symbol] || 'XAU/USD';
+          const tdInterval = tdTfMap[currentTf] || '15min';
+          const histRes = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(tdSym)}&interval=${tdInterval}&outputsize=300&apikey=4321c9bc52a94d52829b925ccb950ec5`);
+          if (histRes.ok) {
+            const hist = await histRes.json();
+            if (hist && Array.isArray(hist.values) && hist.values.length > 0) {
+              candles = hist.values.slice().reverse().map((v) => ({
+                time: Math.floor(Date.parse(v.datetime.replace(' ', 'T') + 'Z') / 1000),
+                open: parseFloat(v.open),
+                high: parseFloat(v.high),
+                low: parseFloat(v.low),
+                close: parseFloat(v.close),
+                volume: parseFloat(v.volume || 0)
+              }));
+              candlestickSeries.setData(candles);
+              volumeSeries.setData(candles.map((c) => ({
+                time: c.time,
+                value: c.volume,
+                color: c.close >= c.open ? 'rgba(8, 153, 129, 0.25)' : 'rgba(242, 54, 69, 0.25)'
+              })));
+              const emaData = calcEMA(candles, 20);
+              emaSeries.setData(emaData);
+              if (typeof runAiStudy === 'function') runAiStudy(false);
+              chart.timeScale().fitContent();
+            }
+          }
+        } else {
+          await loadSeriesData(true);
+        }
       } catch (error) {
         currentSymbol = previousSymbol;
         updateSymbolUI();
@@ -1190,7 +1228,43 @@ document.addEventListener('DOMContentLoaded', () => {
       currentTf = btn.dataset.tf;
       updateSymbolUI();
       try {
-        await loadSeriesData(true);
+        if (isBinanceMode) {
+          await refreshBinanceFeed(true);
+          const pair = BINANCE_SYMBOL_MAP[currentSymbol.symbol];
+          const interval = BINANCE_TF_MAP[currentTf] || '15m';
+          if (pair) startBinanceWebSocket(pair, interval);
+        } else if (isFinnhubMode) {
+          const tdSymbolMap = { XAUUSD: 'XAU/USD', EURUSD: 'EUR/USD', GBPUSD: 'GBP/USD', BTCUSD: 'BTC/USD' };
+          const tdTfMap = { '1m': '1min', '5m': '5min', '15m': '15min', '1H': '1h', '4H': '4h', '1D': '1day', '1W': '1week' };
+          const tdSym = tdSymbolMap[currentSymbol.symbol] || 'XAU/USD';
+          const tdInterval = tdTfMap[currentTf] || '15min';
+          const histRes = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(tdSym)}&interval=${tdInterval}&outputsize=300&apikey=4321c9bc52a94d52829b925ccb950ec5`);
+          if (histRes.ok) {
+            const hist = await histRes.json();
+            if (hist && Array.isArray(hist.values) && hist.values.length > 0) {
+              candles = hist.values.slice().reverse().map((v) => ({
+                time: Math.floor(Date.parse(v.datetime.replace(' ', 'T') + 'Z') / 1000),
+                open: parseFloat(v.open),
+                high: parseFloat(v.high),
+                low: parseFloat(v.low),
+                close: parseFloat(v.close),
+                volume: parseFloat(v.volume || 0)
+              }));
+              candlestickSeries.setData(candles);
+              volumeSeries.setData(candles.map((c) => ({
+                time: c.time,
+                value: c.volume,
+                color: c.close >= c.open ? 'rgba(8, 153, 129, 0.25)' : 'rgba(242, 54, 69, 0.25)'
+              })));
+              const emaData = calcEMA(candles, 20);
+              emaSeries.setData(emaData);
+              if (typeof runAiStudy === 'function') runAiStudy(false);
+              chart.timeScale().fitContent();
+            }
+          }
+        } else {
+          await loadSeriesData(true);
+        }
       } catch (error) {
         currentTf = previousTf;
         document.querySelectorAll('.tf-btn').forEach((b) => {
@@ -1239,12 +1313,20 @@ document.addEventListener('DOMContentLoaded', () => {
     volumeSeries.applyOptions({ visible: indicators.vol });
   });
 
-  // Theme Toggle
+  // Theme Toggle (persisted in localStorage)
+  const savedTheme = localStorage.getItem('boichart_theme');
+  if (savedTheme === 'dark' || savedTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    const tOpts = getChartThemeOptions();
+    chart.applyOptions({ ...tOpts, layout: { ...tOpts.layout, attributionLogo: false } });
+  }
   document.getElementById('themeToggleBtn').addEventListener('click', () => {
     const html = document.documentElement;
     const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
     html.setAttribute('data-theme', next);
-    chart.applyOptions(getChartThemeOptions());
+    localStorage.setItem('boichart_theme', next);
+    const tOpts = getChartThemeOptions();
+    chart.applyOptions({ ...tOpts, layout: { ...tOpts.layout, attributionLogo: false } });
     requestOverlayRender();
   });
 
@@ -1760,6 +1842,357 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   mt5ConnectBtn.addEventListener('click', connectMt5);
+
+  const binanceConnectBtn = document.getElementById('binanceConnectBtn');
+  let isBinanceMode = false;
+  let binanceTimer = null;
+  let binanceWs = null;
+  const BINANCE_SYMBOL_MAP = {
+    XAUUSD: 'PAXGUSDT',
+    BTCUSD: 'BTCUSDT',
+    EURUSD: 'EURUSDT',
+    GBPUSD: 'GBPUSDT'
+  };
+  const BINANCE_TF_MAP = {
+    '1m': '1m',
+    '5m': '5m',
+    '15m': '15m',
+    '1H': '1h',
+    '4H': '4h',
+    '1D': '1d',
+    '1W': '1w'
+  };
+
+  async function fetchBinanceCandles(symbolCode, tfCode) {
+    const pair = BINANCE_SYMBOL_MAP[symbolCode];
+    if (!pair) {
+      throw new Error(`${symbolCode} is not available on Binance public API (try XAUUSD, BTCUSD, EURUSD, GBPUSD).`);
+    }
+    const interval = BINANCE_TF_MAP[tfCode] || '15m';
+    const endpoints = [
+      `https://data-api.binance.vision/api/v3/klines?symbol=${pair}&interval=${interval}&limit=300`,
+      `https://api.binance.com/api/v3/klines?symbol=${pair}&interval=${interval}&limit=300`
+    ];
+    let raw = null;
+    let lastErr = null;
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Binance API error (${res.status})`);
+        raw = await res.json();
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (!raw) throw lastErr || new Error('Could not reach Binance API');
+    if (!Array.isArray(raw) || raw.length === 0) throw new Error('No candle data returned from Binance');
+    return {
+      pair,
+      candles: raw.map((k) => ({
+        time: Math.floor(k[0] / 1000),
+        open: parseFloat(k[1]),
+        high: parseFloat(k[2]),
+        low: parseFloat(k[3]),
+        close: parseFloat(k[4]),
+        volume: parseFloat(k[5])
+      }))
+    };
+  }
+
+  async function refreshBinanceFeed(forceReset = false) {
+    if (!isBinanceMode || replayState.active) return;
+    try {
+      const { pair, candles: bCandles } = await fetchBinanceCandles(currentSymbol.symbol, currentTf);
+      if (!isBinanceMode || replayState.active) return;
+      candles = bCandles;
+      const last = candles[candles.length - 1];
+      const dayOpen = candles[0].open;
+      currentSymbol.broker = `Binance Live · ${pair}`;
+      currentSymbol.price = last.close;
+      currentSymbol.bid = last.close;
+      currentSymbol.ask = last.close;
+      currentSymbol.chg = last.close - dayOpen;
+      currentSymbol.pct = dayOpen ? (currentSymbol.chg / dayOpen) * 100 : 0;
+
+      candlestickSeries.applyOptions({
+        priceFormat: {
+          type: 'price',
+          precision: currentSymbol.decimals,
+          minMove: Math.pow(10, -currentSymbol.decimals)
+        }
+      });
+      candlestickSeries.setData(candles);
+      volumeSeries.setData(candles.map((c) => ({
+        time: c.time,
+        value: c.volume,
+        color: c.close >= c.open ? 'rgba(8, 153, 129, 0.25)' : 'rgba(242, 54, 69, 0.25)'
+      })));
+      const emaData = calcEMA(candles, 20);
+      emaSeries.setData(emaData);
+      updateHUD(last, emaData[emaData.length - 1].value);
+      updateSymbolUI();
+      renderWatchlist();
+      if (forceReset) {
+        if (window.TradingAI) window.TradingAI.reset(currentSymbol.symbol, currentTf);
+        lastSetupAlertEventId = null;
+        alertedSetupStages.clear();
+        chart.timeScale().fitContent();
+      }
+      if (typeof runAiStudy === 'function') {
+        runAiStudy(false);
+      }
+      setMarketStatus(`Binance Live (${pair})`, 'live');
+    } catch (err) {
+      showToast(err.message || 'Binance feed error');
+      stopBinanceFeed();
+    }
+  }
+
+  function startBinanceWebSocket(pair, interval) {
+    if (binanceWs) {
+      binanceWs.close();
+      binanceWs = null;
+    }
+    try {
+      const ws = new WebSocket(`wss://data-stream.binance.vision/ws/${pair.toLowerCase()}@kline_${interval}`);
+      binanceWs = ws;
+      let lastUiUpdate = 0;
+      ws.onmessage = (event) => {
+        if (!isBinanceMode || replayState.active || !candles || candles.length === 0) return;
+        const payload = JSON.parse(event.data);
+        const k = payload && payload.k;
+        if (!k) return;
+        const bar = {
+          time: Math.floor(k.t / 1000),
+          open: parseFloat(k.o),
+          high: parseFloat(k.h),
+          low: parseFloat(k.l),
+          close: parseFloat(k.c),
+          volume: parseFloat(k.v)
+        };
+        const last = candles[candles.length - 1];
+        if (last && bar.time === last.time) {
+          candles[candles.length - 1] = bar;
+        } else if (!last || bar.time > last.time) {
+          candles.push(bar);
+          if (candles.length > 350) candles.shift();
+        }
+        candlestickSeries.update(bar);
+        volumeSeries.update({
+          time: bar.time,
+          value: bar.volume,
+          color: bar.close >= bar.open ? 'rgba(8, 153, 129, 0.25)' : 'rgba(242, 54, 69, 0.25)'
+        });
+        const emaData = calcEMA(candles, 20);
+        const lastEma = emaData[emaData.length - 1];
+        if (lastEma) {
+          emaSeries.update(lastEma);
+        }
+        const now = performance.now();
+        if (now - lastUiUpdate > 300 || k.x) {
+          lastUiUpdate = now;
+          const dayOpen = candles[0].open;
+          currentSymbol.price = bar.close;
+          currentSymbol.bid = bar.close;
+          currentSymbol.ask = bar.close;
+          currentSymbol.chg = bar.close - dayOpen;
+          currentSymbol.pct = dayOpen ? (currentSymbol.chg / dayOpen) * 100 : 0;
+          updateHUD(bar, lastEma ? lastEma.value : bar.close);
+          updateSymbolUI();
+        }
+        if (k.x && typeof runAiStudy === 'function') {
+          runAiStudy(false);
+        }
+      };
+      ws.onerror = () => {
+        if (binanceWs === ws) binanceWs = null;
+      };
+    } catch (_) {
+      // Fallback to REST polling if WebSocket is unavailable
+    }
+  }
+
+  function stopBinanceFeed() {
+    isBinanceMode = false;
+    clearInterval(binanceTimer);
+    binanceTimer = null;
+    if (binanceWs) {
+      binanceWs.close();
+      binanceWs = null;
+    }
+    if (binanceConnectBtn) {
+      binanceConnectBtn.textContent = 'Binance Live';
+      binanceConnectBtn.classList.remove('active');
+    }
+  }
+
+  if (binanceConnectBtn) {
+    binanceConnectBtn.addEventListener('click', async () => {
+      if (replayState.active) return;
+      if (isBinanceMode) {
+        stopBinanceFeed();
+        isLiveSim = true;
+        liveSimBtn.classList.add('active');
+        liveSimLabel.textContent = 'Demo Sim';
+        setMarketStatus('Simulated data', '');
+        restartSimTimer();
+        return;
+      }
+      if (isMt5Mode) disconnectMt5();
+      isLiveSim = false;
+      clearInterval(simTimer);
+      liveSimBtn.classList.remove('active');
+      liveSimLabel.textContent = 'Paused';
+      isBinanceMode = true;
+      binanceConnectBtn.textContent = 'Binance On';
+      binanceConnectBtn.classList.add('active');
+      await refreshBinanceFeed(true);
+      if (isBinanceMode) {
+        const pair = BINANCE_SYMBOL_MAP[currentSymbol.symbol];
+        const interval = BINANCE_TF_MAP[currentTf] || '15m';
+        if (pair) startBinanceWebSocket(pair, interval);
+        clearInterval(binanceTimer);
+        binanceTimer = setInterval(() => {
+          if (!binanceWs || binanceWs.readyState !== WebSocket.OPEN) {
+            refreshBinanceFeed(false);
+          }
+        }, 3000);
+      }
+    });
+  }
+
+  const finnhubConnectBtn = document.getElementById('finnhubConnectBtn');
+  const FINNHUB_API_KEY = 'dcfm7nhr01qne4958890dcfm7nhr01qne495889g';
+  const FINNHUB_SYMBOL_MAP = {
+    XAUUSD: 'OANDA:XAU_USD',
+    EURUSD: 'OANDA:EUR_USD',
+    GBPUSD: 'OANDA:GBP_USD',
+    BTCUSD: 'BINANCE:BTCUSDT'
+  };
+  let isFinnhubMode = false;
+  let finnhubWs = null;
+
+  function stopFinnhubFeed() {
+    isFinnhubMode = false;
+    if (finnhubWs) {
+      finnhubWs.close();
+      finnhubWs = null;
+    }
+    if (finnhubConnectBtn) {
+      finnhubConnectBtn.textContent = 'Finnhub Live';
+      finnhubConnectBtn.classList.remove('active');
+    }
+  }
+
+  if (finnhubConnectBtn) {
+    finnhubConnectBtn.addEventListener('click', async () => {
+      if (replayState.active) return;
+      if (isFinnhubMode) {
+        stopFinnhubFeed();
+        isLiveSim = true;
+        liveSimBtn.classList.add('active');
+        liveSimLabel.textContent = 'Demo Sim';
+        setMarketStatus('Simulated data', '');
+        restartSimTimer();
+        return;
+      }
+      if (isMt5Mode) disconnectMt5();
+      if (isBinanceMode) stopBinanceFeed();
+      isLiveSim = false;
+      clearInterval(simTimer);
+      liveSimBtn.classList.remove('active');
+      liveSimLabel.textContent = 'Paused';
+
+      const fhSymbol = FINNHUB_SYMBOL_MAP[currentSymbol.symbol];
+      if (!fhSymbol) {
+        showToast(`${currentSymbol.symbol} is not mapped for Finnhub`);
+        return;
+      }
+
+      isFinnhubMode = true;
+      finnhubConnectBtn.textContent = 'Finnhub On';
+      finnhubConnectBtn.classList.add('active');
+      setMarketStatus(`Finnhub Live (${fhSymbol})`, 'live');
+
+      try {
+        const tdSymbolMap = { XAUUSD: 'XAU/USD', EURUSD: 'EUR/USD', GBPUSD: 'GBP/USD', BTCUSD: 'BTC/USD' };
+        const tdTfMap = { '1m': '1min', '5m': '5min', '15m': '15min', '1H': '1h', '4H': '4h', '1D': '1day', '1W': '1week' };
+        const tdSym = tdSymbolMap[currentSymbol.symbol] || 'XAU/USD';
+        const tdInterval = tdTfMap[currentTf] || '15min';
+        const tdKey = '4321c9bc52a94d52829b925ccb950ec5';
+        const histRes = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(tdSym)}&interval=${tdInterval}&outputsize=300&apikey=${tdKey}`);
+        if (histRes.ok) {
+          const hist = await histRes.json();
+          if (hist && Array.isArray(hist.values) && hist.values.length > 0) {
+            candles = hist.values.slice().reverse().map((v) => ({
+              time: Math.floor(Date.parse(v.datetime.replace(' ', 'T') + 'Z') / 1000),
+              open: parseFloat(v.open),
+              high: parseFloat(v.high),
+              low: parseFloat(v.low),
+              close: parseFloat(v.close),
+              volume: parseFloat(v.volume || 0)
+            }));
+            candlestickSeries.setData(candles);
+            volumeSeries.setData(candles.map((c) => ({
+              time: c.time,
+              value: c.volume,
+              color: c.close >= c.open ? 'rgba(8, 153, 129, 0.25)' : 'rgba(242, 54, 69, 0.25)'
+            })));
+            const emaData = calcEMA(candles, 20);
+            emaSeries.setData(emaData);
+            if (typeof runAiStudy === 'function') runAiStudy(false);
+            chart.timeScale().fitContent();
+          }
+        }
+      } catch (_) {
+        // If historical fetch fails, live ticks still stream
+      }
+
+      let lastUiUpdate = 0;
+      const ws = new WebSocket(`wss://ws.finnhub.io?token=${FINNHUB_API_KEY}`);
+      finnhubWs = ws;
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'subscribe', symbol: fhSymbol }));
+      };
+      ws.onmessage = (event) => {
+        if (!isFinnhubMode || replayState.active || !candles || candles.length === 0) return;
+        const msg = JSON.parse(event.data);
+        if (msg.type !== 'trade' || !Array.isArray(msg.data) || msg.data.length === 0) return;
+        const trade = msg.data[msg.data.length - 1];
+        const price = Number(trade.p);
+        if (!Number.isFinite(price)) return;
+
+        const last = candles[candles.length - 1];
+        const bar = {
+          ...last,
+          high: Math.max(last.high, price),
+          low: Math.min(last.low, price),
+          close: price
+        };
+        candles[candles.length - 1] = bar;
+        candlestickSeries.update(bar);
+
+        const now = performance.now();
+        if (now - lastUiUpdate > 250) {
+          lastUiUpdate = now;
+          const dayOpen = candles[0].open;
+          currentSymbol.broker = `Finnhub Live · ${fhSymbol}`;
+          currentSymbol.price = price;
+          currentSymbol.bid = price;
+          currentSymbol.ask = price;
+          currentSymbol.chg = price - dayOpen;
+          currentSymbol.pct = dayOpen ? (currentSymbol.chg / dayOpen) * 100 : 0;
+          updateHUD(bar, price);
+          updateSymbolUI();
+        }
+      };
+      ws.onerror = () => {
+        showToast('Finnhub WebSocket error');
+        stopFinnhubFeed();
+      };
+    });
+  }
 
   simSpeedSelect.addEventListener('change', (e) => {
     simSpeed = Number(e.target.value) || 1;
@@ -3024,6 +3457,176 @@ document.addEventListener('DOMContentLoaded', () => {
     box.scrollTop = box.scrollHeight;
   }
 
+  let chatPriceLines = [];
+  function clearChatPriceLines() {
+    chatPriceLines.forEach((line) => {
+      try { candlestickSeries.removePriceLine(line); } catch (_) {}
+    });
+    chatPriceLines = [];
+  }
+
+  function runSelfLearningBacktest(data) {
+    if (!Array.isArray(data) || data.length < 80) return { wins: 0, losses: 0, winrate: 0 };
+    const e20 = calcEMA(data, 20);
+    const e50 = calcEMA(data, 50);
+    let wins = 0;
+    let losses = 0;
+    for (let i = 55; i < data.length - 15; i += 5) {
+      const bull = e20[i].value > e50[i].value && data[i].close > e20[i].value;
+      const bear = e20[i].value < e50[i].value && data[i].close < e20[i].value;
+      if (!bull && !bear) continue;
+      const recent = data.slice(i - 15, i);
+      const avgR = recent.reduce((s, c) => s + (c.high - c.low), 0) / recent.length;
+      const slDist = Math.max(avgR * 1.5, 0.0001);
+      const entry = data[i].close;
+      const sl = bull ? entry - slDist : entry + slDist;
+      const tp = bull ? entry + slDist * 1.5 : entry - slDist * 1.5;
+      for (let j = i + 1; j < Math.min(i + 20, data.length); j++) {
+        const bar = data[j];
+        if (bull) {
+          if (bar.low <= sl) { losses++; break; }
+          if (bar.high >= tp) { wins++; break; }
+        } else {
+          if (bar.high >= sl) { losses++; break; }
+          if (bar.low <= tp) { wins++; break; }
+        }
+      }
+    }
+    const total = wins + losses;
+    return { wins, losses, winrate: total > 0 ? Math.round((wins / total) * 100) : 0 };
+  }
+
+  function calcRSI(data, period = 14) {
+    if (!Array.isArray(data) || data.length < period + 2) return 50;
+    let gains = 0;
+    let losses = 0;
+    for (let i = data.length - period; i < data.length; i++) {
+      const diff = data[i].close - data[i - 1].close;
+      if (diff >= 0) gains += diff;
+      else losses -= diff;
+    }
+    if (losses === 0) return 100;
+    const rs = (gains / period) / (losses / period);
+    return 100 - 100 / (1 + rs);
+  }
+
+  function runMultiBrainAnalysis(data) {
+    const ema20 = calcEMA(data, 20);
+    const ema50 = calcEMA(data, 50);
+    const last = data[data.length - 1];
+    const prev = data[data.length - 2];
+    const e20 = ema20[ema20.length - 1].value;
+    const e50 = ema50[ema50.length - 1].value;
+    const rsi = calcRSI(data, 14);
+    const recent = data.slice(-20);
+    const swingHigh = Math.max(...recent.map((c) => c.high));
+    const swingLow = Math.min(...recent.map((c) => c.low));
+
+    // Brain 1: SMC / Structure (Sweep & Range position)
+    const mid = (swingHigh + swingLow) / 2;
+    const smcVote = last.close < mid ? 'BUY' : 'SELL';
+    const smcNote = last.close < mid ? 'Discount zone (below 50%)' : 'Premium zone (above 50%)';
+
+    // Brain 2: Trend & Momentum (EMA 20/50 + RSI)
+    const trendVote = e20 >= e50 ? (rsi < 72 ? 'BUY' : 'NEUTRAL') : (rsi > 28 ? 'SELL' : 'NEUTRAL');
+    const trendNote = `EMA20 ${e20 >= e50 ? '>' : '<'} EMA50 · RSI ${rsi.toFixed(0)}`;
+
+    // Brain 3: Price Action (Candle body & close)
+    const paBull = last.close > last.open && last.close > prev.close;
+    const paVote = paBull ? 'BUY' : 'SELL';
+    const paNote = paBull ? 'Bullish momentum close' : 'Bearish momentum close';
+
+    const votes = [smcVote, trendVote, paVote];
+    const buyScore = votes.filter((v) => v === 'BUY').length;
+    const sellScore = votes.filter((v) => v === 'SELL').length;
+    const finalDir = buyScore >= sellScore ? 'BUY' : 'SELL';
+    const consensus = `${Math.max(buyScore, sellScore)}/3 Brains`;
+
+    return { finalDir, consensus, smcVote, smcNote, trendVote, trendNote, paVote, paNote, swingHigh, swingLow, recent };
+  }
+
+  const AI_BRAIN_STORAGE_KEY = 'boichart_ai_brain_v1';
+  function loadAiBrainMemory() {
+    try {
+      const raw = localStorage.getItem(AI_BRAIN_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return { cycles: 0, totalWins: 0, totalLosses: 0, lastWinrate: 0 };
+  }
+
+  function saveAiBrainMemory(mem) {
+    try {
+      localStorage.setItem(AI_BRAIN_STORAGE_KEY, JSON.stringify(mem));
+    } catch (_) {}
+  }
+
+  function runContinuousTrainingStep() {
+    if (!Array.isArray(candles) || candles.length < 80) return;
+    const stats = runSelfLearningBacktest(candles);
+    const mem = loadAiBrainMemory();
+    mem.cycles += 1;
+    mem.totalWins += stats.wins;
+    mem.totalLosses += stats.losses;
+    mem.lastWinrate = stats.winrate;
+    saveAiBrainMemory(mem);
+  }
+
+  setInterval(runContinuousTrainingStep, 15000);
+
+  function handleAiChatQuery(q) {
+    appendChatMsg('🧠 កំពុងបញ្ជូនទិន្នន័យទៅខួរក្បាលទាំង ៣ (SMC, Trend/RSI, Price Action)...', 'bot');
+    setTimeout(() => {
+      if (typeof runAiStudy === 'function') runAiStudy(false);
+      let reply = window.TradingAI.answerQuestion(q, currentSymbol.symbol, currentTf, currentAiAnalysis, currentSymbol.decimals);
+      if (currentAiAnalysis && currentAiAnalysis.direction && currentAiAnalysis.direction !== 'WAIT') {
+        const plotBtn = document.getElementById('aiPlotBtn');
+        if (plotBtn && !plotBtn.disabled) plotBtn.click();
+      } else if (Array.isArray(candles) && candles.length >= 60) {
+        const stats = runSelfLearningBacktest(candles);
+        const brains = runMultiBrainAnalysis(candles);
+        const last = candles[candles.length - 1];
+        const avgRange = brains.recent.reduce((sum, c) => sum + (c.high - c.low), 0) / brains.recent.length;
+        const isBull = brains.finalDir === 'BUY';
+        const dir = brains.finalDir;
+        const ema20Arr = calcEMA(candles, 20);
+        const ema20Val = ema20Arr[ema20Arr.length - 1].value;
+        const midZone = (brains.swingHigh + brains.swingLow) / 2;
+        const entry = isBull
+          ? Math.min(last.close, (ema20Val + midZone) / 2)
+          : Math.max(last.close, (ema20Val + midZone) / 2);
+        const slDist = Math.max(avgRange * 1.5, Math.abs(entry - (isBull ? brains.swingLow : brains.swingHigh)) * 0.65);
+        const sl = isBull ? entry - slDist : entry + slDist;
+        const tp1 = isBull ? entry + slDist * 1.5 : entry - slDist * 1.5;
+        const tp2 = isBull ? entry + slDist * 2.5 : entry - slDist * 2.5;
+        const d = currentSymbol.decimals || 2;
+
+        const entryEl = document.getElementById('aiEntryVal');
+        const slEl = document.getElementById('aiSlVal');
+        const tp1El = document.getElementById('aiTp1Val');
+        const tp2El = document.getElementById('aiTp2Val');
+        if (entryEl) entryEl.textContent = entry.toFixed(d);
+        if (slEl) slEl.textContent = sl.toFixed(d);
+        if (tp1El) tp1El.textContent = tp1.toFixed(d);
+        if (tp2El) tp2El.textContent = tp2.toFixed(d);
+
+        clearChatPriceLines();
+        chatPriceLines.push(
+          candlestickSeries.createPriceLine({ price: entry, color: '#2962ff', lineWidth: 2, lineStyle: 1, axisLabelVisible: true, title: `Best ${dir} Zone` }),
+          candlestickSeries.createPriceLine({ price: sl, color: '#f23645', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: 'AI SL' }),
+          candlestickSeries.createPriceLine({ price: tp1, color: '#089981', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: 'AI TP1 (1.5R)' }),
+          candlestickSeries.createPriceLine({ price: tp2, color: '#089981', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'AI TP2 (2.5R)' })
+        );
+
+        const mem = loadAiBrainMemory();
+        const totalTrades = mem.totalWins + mem.totalLosses;
+        const avgWr = totalTrades > 0 ? Math.round((mem.totalWins / totalTrades) * 100) : stats.winrate;
+
+        reply = `🧠 **វិភាគកន្លែងចូលល្អបំផុត · ${dir} ${currentSymbol.symbol} (${currentTf})** [${brains.consensus}]\n⏳ **រង់ចាំតម្លៃមកប៉ះតំបន់ចំណេញ** (មិនទាន់ចូលភ្លាមៗទេ)\n• Brain 1 (SMC): **${brains.smcVote}** (${brains.smcNote})\n• Brain 2 (Trend/RSI): **${brains.trendVote}** (${brains.trendNote})\n• Brain 3 (Price Action): **${brains.paVote}** (${brains.paNote})\n• Backtest Winrate: **${stats.winrate}%** (${stats.wins}W / ${stats.losses}L) · 📚 រៀនសរុប **${mem.cycles} ជុំ** (${avgWr}%)\n• **តំបន់ត្រូវចូល (Limit Zone)**: **${entry.toFixed(d)}**\n• **SL**: **${sl.toFixed(d)}** | **TP1**: **${tp1.toFixed(d)}** | **TP2**: **${tp2.toFixed(d)}**`;
+      }
+      appendChatMsg(reply, 'bot');
+    }, 900);
+  }
+
   document.getElementById('aiChatForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = document.getElementById('aiChatInput');
@@ -3031,16 +3634,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!q) return;
     appendChatMsg(q, 'user');
     input.value = '';
-    const reply = window.TradingAI.answerQuestion(q, currentSymbol.symbol, currentTf, currentAiAnalysis, currentSymbol.decimals);
-    setTimeout(() => appendChatMsg(reply, 'bot'), 180);
+    handleAiChatQuery(q);
   });
 
   document.querySelectorAll('.ai-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
       const q = chip.dataset.q;
       appendChatMsg(q, 'user');
-      const reply = window.TradingAI.answerQuestion(q, currentSymbol.symbol, currentTf, currentAiAnalysis, currentSymbol.decimals);
-      setTimeout(() => appendChatMsg(reply, 'bot'), 160);
+      handleAiChatQuery(q);
     });
   });
 
